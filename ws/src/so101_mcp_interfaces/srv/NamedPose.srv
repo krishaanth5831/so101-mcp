@@ -1,0 +1,7 @@
+# Go to a stored pose by name (get_state lists them; e.g. "ready", "look", "home", "rest").
+string name
+# 0.1 (slow) .. 1.0 (fast).
+float64 speed 0.5
+---
+bool success
+string message

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ros-mcp-server": {
+      "command": "uvx",
+      "args": ["--from", "ros-mcp==3.1.2", "ros-mcp", "--transport", "stdio"]
+    }
+  }
+}

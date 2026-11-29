@@ -1,0 +1,12 @@
+# Move the gripper tip by an offset from where it is now (robot frame, centimetres: x forward, y left, z up).
+# The gripper keeps its pitch and roll unless you also give dpitch_deg / droll_deg.
+float64 dx_cm
+float64 dy_cm
+float64 dz_cm
+float64 dpitch_deg
+float64 droll_deg
+# 0.1 (slow) .. 1.0 (fast).
+float64 speed 0.5
+---
+bool success
+string message

@@ -1,0 +1,9 @@
+# Set joint angles in degrees (0 = the middle of each joint's range). Joints you leave out stay where they are.
+# names: any of shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll (use the Gripper service for the jaw).
+string[] names
+float64[] degrees
+# 0.1 (slow) .. 1.0 (fast).
+float64 speed 0.5
+---
+bool success
+string message
