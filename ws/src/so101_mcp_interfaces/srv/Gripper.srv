@@ -1,0 +1,9 @@
+# Open or close the jaw: 0 = fully closed, 100 = fully open. The moving finger swings in a wide arc: 25 % ~ 44 mm
+# between the fingertips, 30 % ~ 52 mm, 40 % ~ 67 mm; past ~60 % it points backwards. For small objects open
+# only a little wider than the object. Closing on an object stops when the fingers meet it; the reply says where.
+float64 open_percent
+# 0.1 (slow) .. 1.0 (fast).
+float64 speed 0.5
+---
+bool success
+string message

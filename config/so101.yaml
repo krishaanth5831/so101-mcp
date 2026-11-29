@@ -1,0 +1,58 @@
+# so101-mcp settings. Robot frame everywhere: x forward from the base, y to the robot's left, z up from the
+# table top, centimetres. Joint angles in degrees, 0 = the middle of each joint's calibrated range.
+
+follower:
+  # Stable by-id path, never /dev/ttyACM* (those swap with plug order). This one is the 12 V follower.
+  port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_5B7B014343-if00
+  # lerobot's calibration for that arm. Read only: the motors' EEPROM must already match it (checked at start).
+  calibration: ~/.cache/huggingface/lerobot/calibration/robots/so_follower/follower_white.json
+  # Below this the port is probably the LEADER arm (logic power only, ~4.6 V): refuse to start.
+  min_voltage: 9.0
+
+cameras:
+  # Real cameras (the sim renders its own). device: an index or a /dev/v4l/by-path/... path (by-path is stable
+  # across replugs; indices are not). From lerobot setup notes: claw = index 2, birdseye = index 4.
+  wrist:
+    device: 2
+    width: 640
+    height: 480
+    publish_hz: 10
+    rotate: 0          # 0, 90, 180 or 270, if the image comes out turned
+  birdseye:
+    device: 4
+    width: 640
+    height: 480
+    publish_hz: 10
+    rotate: 0
+
+motion:
+  max_joint_speed_deg_s: 100   # fastest joint, at speed = 1.0
+  limit_margin_deg: 3          # stay this far inside each joint's calibrated range
+  blocked_error_deg: 20        # a joint this far behind its target for blocked_time_s = something is in the way
+  blocked_time_s: 0.5
+  table_clearance_cm: 0.4      # the arm's colliders keep this far from the table and keep-out boxes
+  base_keepout_radius_cm: 9    # the gripper tip stays outside this cylinder round the shoulder axis ...
+  base_keepout_height_cm: 12   # ... when it is lower than this (self-collision with the base is not modelled)
+
+table:
+  z_cm: 0.0   # table top height relative to the bottom of the robot base
+
+# Extra obstacles the route planner steers around (robot frame, cm: box centre and full size).
+# Add your camera stand, a wall, a monitor... Example:
+#   - {name: camera_stand, center: [-12, 0, 25], size: [5, 5, 50]}
+keep_out_boxes: []
+
+named_poses:
+  # tool: gripper tip [x, y, z] cm + pitch/roll deg (solved with IK at start-up), or joints: degrees.
+  # Pointing straight down, the tip can't go much higher than ~7 cm at x = 20: the wrist_flex limit (+-97 deg)
+  # and the 16 cm from the wrist joint to the fingertips. Hover higher with a pitch of -60..-70.
+  ready: {tool: [20, 0, 7], pitch: -90, roll: 0}       # hovering, fingers down, over the middle of the workspace
+  home: {joints: {shoulder_pan: 0, shoulder_lift: 0, elbow_flex: 0, wrist_flex: 0, wrist_roll: 0}}
+  # rest: folded. In real mode "rest" is replaced by the pose the arm was in when the driver started
+  # (put it at rest before you start); the driver goes back there before it turns the torque off.
+  rest: {joints: {shoulder_pan: 0, shoulder_lift: -100, elbow_flex: 92, wrist_flex: 55, wrist_roll: 0}}
+
+sim:
+  camera_hz: 10
+  objects: [red_cube, green_cube, blue_cube, bowl]
+  seed: null          # null = a new random layout each start

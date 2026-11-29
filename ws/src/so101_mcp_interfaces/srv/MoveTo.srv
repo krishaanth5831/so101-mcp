@@ -1,0 +1,17 @@
+# Move the gripper tip (the point between the two fingertips) to a point.
+# Robot frame, centimetres: x = forward from the robot base, y = to the robot's LEFT, z = up from the table top.
+# The route is planned around the table and keep-out boxes; the call returns when the arm has stopped.
+float64 x_cm
+float64 y_cm
+float64 z_cm
+# Gripper pitch: -90 = fingers pointing straight down (top-down grasp), 0 = pointing forward, level.
+float64 pitch_deg -90.0
+# Wrist roll in degrees (the wrist_roll joint). Fingers pointing down: 0 = the jaw closes along the arm's reach
+# direction (fixed finger on the robot's side, moving finger on the far side); +-90 = it closes sideways.
+float64 roll_deg 0.0
+# 0.1 (slow) .. 1.0 (fast).
+float64 speed 0.5
+---
+bool success
+# JSON: what happened, the tool pose afterwards, and a suggestion when the target was refused.
+string message

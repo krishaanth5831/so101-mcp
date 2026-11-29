@@ -1,0 +1,11 @@
+# Where on the table is this pixel? camera: "birdseye". u, v: pixel column and row in that camera's image
+# (0,0 = top-left). height_cm: height above the table of the point you clicked (e.g. the top face of a 2.5 cm cube = 2.5).
+string camera "birdseye"
+float64 u
+float64 v
+float64 height_cm 0.0
+---
+bool success
+float64 x_cm
+float64 y_cm
+string message

@@ -1,0 +1,2 @@
+mujoco==4.0.1
+feetech-servo-sdk==1.0.0
