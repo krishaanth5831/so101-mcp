@@ -1,6 +1,6 @@
 """End-to-end test through the exact path Claude uses: ros-mcp-server (stdio MCP) -> rosbridge -> the so101 node.
 
-Needs the robot side running (scripts/run.sh sim). Talks MCP JSON-RPC to `uvx ros-mcp` like Claude Code does,
+Needs the robot side running (scripts/run.sh sim; or real / remote, where pixel_to_table must be refused). Talks MCP JSON-RPC to `uvx ros-mcp` like Claude Code does,
 calls the tools Claude would call, and saves the camera images it gets back into logs/test_mcp/.
 
     .venv/bin/python scripts/test_mcp.py            (robot side must already be up)
@@ -92,8 +92,9 @@ def main():
 
     res, st, _ = call("/so101/get_state", "std_srvs/srv/Trigger", {})
     check("get_state", "tool" in st, json.dumps(st)[:300])
+    sim = st.get("mode") == "sim"
 
-    for cam in ("birdseye_grid", "wrist"):
+    for cam in (("birdseye_grid", "wrist") if sim else ("birdseye", "wrist")):
         txt, imgs, dt = m.tool("subscribe_once", topic=f"/cameras/{cam}/image/compressed",
                                msg_type="sensor_msgs/msg/CompressedImage", expects_image="true", timeout=5)
         if imgs:
@@ -112,7 +113,10 @@ def main():
     res, msg, dt = call("/so101/gripper", "so101_mcp_interfaces/srv/Gripper", {"open_percent": 35})
     check("gripper", res.get("success") is True, json.dumps(msg)[:200])
     res, msg, dt = call("/so101/pixel_to_table", "so101_mcp_interfaces/srv/PixelToTable", {"u": 320, "v": 240})
-    check("pixel_to_table", res.get("success") is True, json.dumps(res)[:200])
+    if sim:
+        check("pixel_to_table", res.get("success") is True, json.dumps(res)[:200])
+    else:                               # the real cameras aren't calibrated to the table: must say so, not guess
+        check("pixel_to_table refused on the real arm", res.get("success") is False, json.dumps(res)[:200])
     txt, imgs, _ = m.tool("subscribe_once", topic="/cameras/wrist/image/compressed",
                           msg_type="sensor_msgs/msg/CompressedImage", expects_image="true", timeout=5)
     if imgs:

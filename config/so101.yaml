@@ -23,7 +23,25 @@ cameras:
     width: 640
     height: 480
     publish_hz: 10
-    rotate: 0
+    # 270 = turned 90 deg counter-clockwise. On the rig the camera sees the arm at the LEFT edge reaching right;
+    # turned, "away from the robot" is up and the robot's left is left, as operator/CLAUDE.md says (seen 2026-12-08)
+    rotate: 270
+
+remote:
+  # `scripts/run.sh remote`: the follower and both cameras hang off a Raspberry Pi running the teleop host
+  # (so101-remote-teleop: `python -m rtele.host` on the Pi). This side stands in for the leader arm.
+  host: so101-pi.local
+  cmd_port: 5555
+  obs_port: 5556
+  units: m100                # must match the Pi's config/pi.toml
+  # the so101-remote-teleop repo on this computer: its message format and unit conversion are used as they are
+  rtele_repo: ~/Desktop/personal_projects/github/vinea-so101/so101-remote-teleop
+  cameras: {wrist: claw, birdseye: birdseye}    # our camera name: the Pi's camera name
+  send_hz: 30
+  stale_s: 0.5               # no data from the Pi for longer than this = moves refused, state says why
+  max_speed: 0.3             # speed cap: a stop reaches the arm only after the Wi-Fi delay
+  extra_latency_s: 0.1       # servo lag on top of the Pi's playout delay + the measured round trip
+  connect_timeout_s: 10
 
 motion:
   max_joint_speed_deg_s: 100   # fastest joint, at speed = 1.0
