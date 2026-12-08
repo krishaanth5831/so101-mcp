@@ -3,6 +3,7 @@
     python -m so101_mcp.arm_node --backend sim            # MuJoCo arm + cubes + cameras (+ viewer window)
     python -m so101_mcp.arm_node --backend real           # the follower arm (torque on)
     python -m so101_mcp.arm_node --backend real --no-torque   # read-only: state only, moves refused
+    python -m so101_mcp.arm_node --backend remote         # the follower on the Raspberry Pi (rtele.host there)
 
 Services (so101_mcp_interfaces/srv/... unless noted). Every move blocks until the arm has stopped and answers
 with JSON in `message`:
@@ -19,7 +20,7 @@ Topics:
     /so101/state          std_msgs/msg/String      the same JSON as get_state, 5 Hz
     /joint_states         sensor_msgs/msg/JointState  radians, 30 Hz
     /cameras/{wrist,birdseye,birdseye_grid}/image/compressed  sensor_msgs/msg/CompressedImage (sim; real cameras
-                          come from camera_node.py on the same topics)
+                          come from camera_node.py on the same topics; remote: wrist + birdseye from the Pi)
 """
 import argparse
 import json
@@ -69,8 +70,8 @@ class ArmNode(Node):
         self.create_timer(0.2, self.publish_state, callback_group=cb)
         self.create_timer(1 / 30, self.publish_joints, callback_group=cb)
         self.cam_pubs = {}
-        if backend.mode == "sim":
-            for name in ("wrist", "birdseye", "birdseye_grid"):
+        if backend.mode in ("sim", "remote"):      # local USB cameras publish from camera_node.py instead
+            for name in getattr(backend, "camera_names", ("wrist", "birdseye", "birdseye_grid")):
                 self.cam_pubs[name] = self.create_publisher(CompressedImage, f"/cameras/{name}/image/compressed", 2)
             self._sent = {}
             self.create_timer(1 / 30, self.publish_cameras, callback_group=cb)
@@ -166,7 +167,8 @@ class ArmNode(Node):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--backend", choices=("sim", "real"), default="sim")
+    ap.add_argument("--backend", choices=("sim", "real", "remote"), default="sim",
+                    help="remote = the follower on the Raspberry Pi (rtele.host there), config `remote:`")
     ap.add_argument("--config", default=None)
     ap.add_argument("--no-viewer", action="store_true", help="sim: no MuJoCo window")
     ap.add_argument("--no-torque", action="store_true", help="real: read-only, the arm stays limp")
@@ -178,11 +180,14 @@ def main():
     if a.backend == "sim":
         from .sim_backend import SimBackend
         backend = SimBackend(cfg, cal, viewer=not a.no_viewer)
+    elif a.backend == "remote":
+        from .remote_backend import RemoteBackend
+        backend = RemoteBackend(cfg, cal)
     else:
         from .real_backend import RealBackend
         backend = RealBackend(cfg, cal, torque=not a.no_torque)
     ctl = Controller(cfg, cal, backend)
-    if a.backend == "real":
+    if a.backend in ("real", "remote"):
         ctl.set_rest_here()
 
     # Python's own Ctrl-C handling, so the finally block below (back to rest, torque off) always runs.
@@ -202,19 +207,29 @@ def main():
     finally:
         ctl.stop_evt.set()
         torque_off = True
-        if a.backend == "real" and backend.torque_on:
+        if a.backend in ("real", "remote") and backend.torque_on:
             if a.keep_torque:
                 torque_off = False
             else:
-                print("going back to the start pose before switching torque off ...", flush=True)
+                print("going back to the start pose" + (" ..." if a.backend == "remote" else
+                      " before switching torque off ..."), flush=True)
                 ctl.stop_evt.clear()
                 ok, res = ctl.named_pose("rest", 0.3)
                 if not ok:
                     torque_off = False
-                    print(f"COULDN'T GET BACK TO THE START POSE ({res.get('why', res.get('result'))}).\n"
-                          "Torque stays ON so the arm doesn't drop. Hold the arm and switch off its 12 V supply, "
-                          "or run: scripts/run.sh torque-off", flush=True)
-        backend.close(torque_off=torque_off) if a.backend == "real" else backend.close()
+                    why = res.get('why', res.get('result'))
+                    if a.backend == "remote":       # the Pi parks on its own route; the 12 V advice is the Pi's job
+                        print(f"COULDN'T GET BACK TO THE START POSE ({why}).", flush=True)
+                    else:
+                        print(f"COULDN'T GET BACK TO THE START POSE ({why}).\n"
+                              "Torque stays ON so the arm doesn't drop. Hold the arm and switch off its 12 V supply, "
+                              "or run: scripts/run.sh torque-off", flush=True)
+        if a.backend == "remote":
+            backend.close()
+            print("Stopped sending: the Pi holds the arm where it is. Now press Ctrl-C in the Pi's terminal: it "
+                  "parks the arm and switches the torque off (if it was on).", flush=True)
+        else:
+            backend.close(torque_off=torque_off) if a.backend == "real" else backend.close()
         try:
             ex.shutdown(timeout_sec=2)
             node.destroy_node()

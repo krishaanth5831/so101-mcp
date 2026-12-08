@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Start the robot side. Then, in another terminal:  cd operator && claude --model claude-fable-5-2
+# Start the robot side. Then, in another terminal:  cd operator && claude --model claude-opus-5-5
 #
 #   scripts/run.sh sim             MuJoCo arm + cubes + bowl, MuJoCo window + camera window, rosbridge on :9090
 #   scripts/run.sh real            the real follower (torque ON) + both cameras + camera window + rosbridge
 #   scripts/run.sh real-readonly   real arm with torque OFF: state + cameras only, every move refused
+#   scripts/run.sh remote          the follower + cameras on the Raspberry Pi (start `python -m rtele.host` there
+#                                  first; `--mode readonly` there = a dry run, every move refused)
 #   scripts/run.sh probe           read-only check of the real arm (no ROS): voltage, calibration, live angles
 #   scripts/run.sh torque-off      make the real arm limp (hold it!) if the driver couldn't park it
 #   scripts/run.sh selftest        scripted pick-and-place in the sim through the same controller (no LLM)
@@ -62,7 +64,7 @@ banner() {
 
   so101-mcp is up ($1). rosbridge: ws://127.0.0.1:9090
   Now, in another terminal:
-      cd $SO101_MCP/operator && claude --model claude-fable-5-2
+      cd $SO101_MCP/operator && claude --model claude-opus-5-5
   and tell it what to do. SPACE in the camera window = stop the arm. Ctrl-C here = shut down.
 
 EOF
@@ -84,6 +86,15 @@ case "$MODE" in
     OTHER_PIDS+=($!)
     start_viewer; banner "$MODE"
     "$SO101_PY" -m so101_mcp.arm_node --backend real "${EXTRA[@]}" "$@" || true
+    ;;
+  remote)
+    trap cleanup EXIT INT TERM
+    start_rosbridge
+    start_viewer; banner "remote: the arm on the Pi"
+    echo "  To stop: Ctrl-C HERE first (the arm goes back to where it started), THEN Ctrl-C in the Pi's terminal"
+    echo "  (it parks and switches the torque off). The other way round, the Pi parks without planning a route."
+    echo
+    "$SO101_PY" -m so101_mcp.arm_node --backend remote "$@" || true
     ;;
   probe)    exec "$SO101_PY" -m so101_mcp.real_backend probe "$@" ;;
   torque-off) exec "$SO101_PY" -m so101_mcp.real_backend torque-off ;;

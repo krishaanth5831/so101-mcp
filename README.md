@@ -25,7 +25,7 @@ MuJoCo simulation of the arm (cubes and a bowl on a table) and on the real follo
 scripts/setup.sh                 # once: venv, SO-101 model, service types
 scripts/run.sh selftest          # MuJoCo window: a scripted pick-and-place, no LLM (checks the sim works)
 scripts/run.sh sim               # MuJoCo window + camera window + rosbridge. Leave it running, then:
-cd operator && claude --model claude-fable-5-2
+cd operator && claude --model claude-opus-5-5
 ```
 
 and type e.g. *"what's on the table?"*, *"put the red cube in the bowl"*, *"stack the blue cube on the green
@@ -38,11 +38,10 @@ account needs credits), then start Claude Code with it in that terminal only:
 
 ```bash
 read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY    # paste the key, Enter (stays out of shell history)
-cd operator && claude --model claude-fable-5-2           # say yes when it asks to use the API key
+cd operator && claude --model claude-opus-5-5           # say yes when it asks to use the API key
 ```
 
-Usage is then billed per token on that API account (Fable 5.2: $8 / $40 per million input / output tokens;
-each 640x480 camera frame is ~400 input tokens). `unset ANTHROPIC_API_KEY` goes back to your normal login.
+Usage is then billed per token on that API account (each 640x480 camera frame is ~400 input tokens). `unset ANTHROPIC_API_KEY` goes back to your normal login.
 
 Two windows open: the MuJoCo viewer (the arm, from any angle you drag to) and the camera window (what Claude
 sees, plus its last command and the result). **SPACE in the camera window stops the arm at once**, without
@@ -73,6 +72,23 @@ only approximated (a keep-out cylinder for the gripper tip and wrist).
 Not on the real arm yet: `pixel_to_table` and the wrist-camera aim crosshair (both need the cameras
 calibrated to the arm). Claude centres objects by eye with the wrist camera instead.
 
+## The real arm on a Raspberry Pi (remote)
+
+When the follower and both cameras hang off a Raspberry Pi running the teleop host from
+so101-remote-teleop (`python -m rtele.host` on the Pi), this computer drives it over
+Wi-Fi. The Pi keeps all its own protections (calibration checks, range clamps, speed cap, slow catch-up,
+watchdog hold, Ctrl-C parks and switches the torque off); this side stands in for the leader arm.
+
+1. On the Pi, in your own terminal: `cd so101-remote-teleop && .venv/bin/python -m rtele.host --mode readonly`
+   (dry run: torque off), later without `--mode readonly`.
+2. Here: `scripts/run.sh remote`, then `cd operator && claude --model claude-opus-5-5`.
+3. To stop: Ctrl-C in the `run.sh` terminal first (the arm goes back to where it started), then Ctrl-C on the
+   Pi (it parks and switches the torque off).
+
+Settings are under `remote:` in `config/so101.yaml` (Pi host name, path to the so101-remote-teleop repo, which
+Pi camera is `wrist`). Speed is capped at 0.3 there, moves account for the Wi-Fi delay, and a quiet link or a
+second sender (the leader-arm teleop) stops the arm. Close the leader-arm teleop first.
+
 ## Layout
 
 | path | what |
@@ -83,6 +99,7 @@ calibrated to the arm). Claude centres objects by eye with the wrist camera inst
 | `so101_mcp/model.py` | MuJoCo scene: SO-101 + finger pads + `tcp` site + cameras + table (+ cubes, bowl) |
 | `so101_mcp/sim_backend.py` | physics thread, EGL camera renders, viewer window, birdseye grid, wrist crosshair |
 | `so101_mcp/real_backend.py` | Feetech bus: start-up checks, lerobot follower settings, 50 Hz goal/position loop, `probe` |
+| `so101_mcp/remote_backend.py` | the follower on a Raspberry Pi: speaks the so101-remote-teleop protocol, camera passthrough |
 | `so101_mcp/calib.py` | lerobot calibration ↔ joint angles (B.L.U.S.H `arm_map.py`) |
 | `so101_mcp/camera_node.py` | real USB cameras → the same JPEG topics as the sim |
 | `so101_mcp/viewer.py` | the camera window (SPACE = stop) |

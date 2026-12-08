@@ -8,6 +8,7 @@ arm is pushing on something: the move stops and the arm holds where it is.
 
 Replies are dicts that the ROS node turns into JSON for the LLM.
 """
+import bisect
 import threading
 import time
 
@@ -114,12 +115,23 @@ class Controller:
     # --- requests ---
     def _speed(self, speed):
         speed = 0.5 if not speed or speed <= 0 else float(speed)
-        return float(np.clip(speed, 0.05, 1.0))
+        # remote arm: a stop reaches it only after the Wi-Fi delay, so it runs slower (config remote.max_speed)
+        return float(np.clip(speed, 0.05, getattr(self.backend, "max_speed", 1.0)))
+
+    def _latency(self):
+        """How far the measured pose trails the commands: 0 on a local bus, the Wi-Fi delay on the remote arm."""
+        return float(getattr(self.backend, "latency_s", 0.0) or 0.0)
+
+    def _link_problem(self):
+        fn = getattr(self.backend, "link_problem", None)
+        return fn() if fn else None
 
     def _guard(self, label, fn):
         """Run one request: one at a time, recorded for the state topic, never raising."""
-        if not self.backend.torque_on:
-            res = {"result": "refused", "why": "torque is off (read-only mode): the arm can't move"}
+        link = self._link_problem()
+        if link or not self.backend.torque_on:
+            res = {"result": "refused", "why": f"link to the arm: {link}" if link else
+                   "torque is off (read-only mode): the arm can't move"}
             self.last_command, self.last_result = label, res
             return False, res
         if not self.move_lock.acquire(timeout=15):
@@ -250,6 +262,9 @@ class Controller:
         g = self.grip_target
         t0 = time.monotonic()
         lag_since = None
+        # (time, command) history: the measured pose is compared with the command from one latency ago, so the
+        # remote arm's Wi-Fi delay isn't taken for a blocked joint. On a local bus the latency is 0.
+        hist_t, hist_q = [], []
         for a, b in zip(path[:-1], path[1:]):
             dist = float(np.abs(b - a).max())
             T = max(0.3, 1.875 * dist / vmax)        # a quintic's peak speed is 1.875x its mean
@@ -260,7 +275,14 @@ class Controller:
                 self.backend.command(np.append(q_cmd, g))
                 if self.stop_evt.is_set():
                     return False, self._halt("stopped by request")
-                err = np.abs(self.measured()[:5] - q_cmd)
+                link = self._link_problem()
+                if link:
+                    return False, self._halt(f"link to the arm: {link}")
+                now = time.monotonic()
+                hist_t.append(now)
+                hist_q.append(q_cmd)
+                i = bisect.bisect_right(hist_t, now - self._latency()) - 1
+                err = np.abs(self.measured()[:5] - (hist_q[i] if i >= 0 else path[0]))
                 if err.max() > self.blocked_err:
                     lag_since = lag_since or time.monotonic()
                     if time.monotonic() - lag_since > self.blocked_time:
@@ -271,7 +293,7 @@ class Controller:
                 if s >= 1.0:
                     break
                 time.sleep(TICK)
-        settle_end = time.monotonic() + SETTLE_TIME
+        settle_end = time.monotonic() + SETTLE_TIME + self._latency()
         while time.monotonic() < settle_end and not self.stop_evt.is_set():
             if np.abs(self.measured()[:5] - path[-1]).max() < SETTLE_TOL:
                 break
@@ -302,7 +324,9 @@ class Controller:
             if s >= 1.0:
                 break
             time.sleep(TICK)
-        # wait for the jaw to arrive or to stall on something
+        # wait for the jaw to arrive or to stall on something (remote arm: its readings arrive late, so give the
+        # jaw one latency to start moving before calling it stalled)
+        time.sleep(self._latency())
         last, still_since = self.measured()[5], None
         end = time.monotonic() + 1.5
         while time.monotonic() < end:
