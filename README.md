@@ -43,6 +43,21 @@ cd operator && claude --model claude-opus-5-5           # say yes when it asks t
 
 Usage is then billed per token on that API account (each 640x480 camera frame is ~400 input tokens). `unset ANTHROPIC_API_KEY` goes back to your normal login.
 
+**Through the Claude Agent SDK instead of Claude Code** (`operator/run_sdk.py`): the same manual and MCP server,
+run by the Agent SDK. Use it when your API credit covers the Agent SDK and the API but not Claude Code, as promotional
+"API credit" can. It needs `ANTHROPIC_API_KEY` and refuses to start without it, so it never falls back to your
+claude.ai login. Claude gets only the robot's MCP tools (no shell, no file edits) and loads no user settings.
+
+```bash
+cd operator
+uv venv --python 3.12 .venv-sdk && VIRTUAL_ENV=$PWD/.venv-sdk uv pip install claude-agent-sdk   # once
+read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
+.venv-sdk/bin/python run_sdk.py                  # Opus 5.5, effort medium; --effort high, --max-usd 5
+```
+
+Type at `you>`. Ctrl-C while Claude works interrupts it; Ctrl-C at the prompt or `/quit` ends the session; `/cost`
+prints the spend. The first line it prints says which key it bills (`billed via ANTHROPIC_API_KEY`).
+
 Two windows open: the MuJoCo viewer (the arm, from any angle you drag to) and the camera window (what Claude
 sees, plus its last command and the result). **SPACE in the camera window stops the arm at once**, without
 waiting for Claude. `scripts/run.sh sim --no-viewer` skips the MuJoCo window.

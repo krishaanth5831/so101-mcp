@@ -12,3 +12,5 @@ logs/
 MUJOCO_LOG.TXT
 # images ros-mcp-server saves where Claude runs
 operator/camera/
+# the Agent SDK operator's own venv (operator/run_sdk.py)
+operator/.venv-sdk/
